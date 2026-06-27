@@ -1,0 +1,11 @@
+# Data directory: master key, manifest, blobs, TLS material — never commit.
+dfs-data/
+*.pem
+master.key
+
+# Built binary
+/dfs
+
+# Editor/OS cruft
+*.swp
+.DS_Store

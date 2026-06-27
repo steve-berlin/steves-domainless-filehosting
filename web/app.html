@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dfs — my files</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { font-size: 1.4rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+  td.size { white-space: nowrap; color: #666; }
+  button, .btn { font: inherit; cursor: pointer; padding: .25rem .6rem; }
+  a { color: #06c; }
+  #drop { border: 2px dashed #aac; border-radius: .5rem; padding: 1.5rem; text-align: center; color: #557; margin-top: 1rem; }
+  #drop.over { background: #eef; }
+  .muted { color: #888; }
+  .share { font-size: .85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>My files</h1>
+  <button id="logout">Sign out</button>
+</header>
+
+<div id="drop">
+  Drag a file here, or
+  <label class="btn"><input id="file" type="file" hidden> choose a file</label>
+  to upload.
+</div>
+
+<table>
+  <thead><tr><th>Name</th><th>Size</th><th>Actions</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="3" class="muted">loading…</td></tr></tbody>
+</table>
+
+<script>
+const rows = document.getElementById('rows');
+
+function fmtSize(n) {
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + ' ' + u[i];
+}
+
+async function load() {
+  const res = await fetch('/api/files');
+  if (res.status === 401) { location.href = '/login'; return; }
+  const files = await res.json();
+  rows.innerHTML = '';
+  if (!files || !files.length) {
+    rows.innerHTML = '<tr><td colspan="3" class="muted">no files yet</td></tr>';
+    return;
+  }
+  for (const f of files) {
+    const tr = document.createElement('tr');
+    const share = f.share
+      ? `<a class="share" href="/s/${f.share}">public link</a> <button data-unshare="${f.id}">unshare</button>`
+      : `<button data-share="${f.id}">share</button>`;
+    tr.innerHTML =
+      `<td><a href="/api/files/${f.id}">${escapeHtml(f.name)}</a></td>` +
+      `<td class="size">${fmtSize(f.size)}</td>` +
+      `<td>${share} <button data-del="${f.id}">delete</button></td>`;
+    rows.appendChild(tr);
+  }
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function upload(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await fetch('/api/files', { method: 'POST', body: fd });
+  if (!res.ok) { alert('upload failed'); return; }
+  load();
+}
+
+rows.addEventListener('click', async (e) => {
+  const t = e.target;
+  if (t.dataset.del) {
+    if (!confirm('Delete this file?')) return;
+    await fetch('/api/files/' + t.dataset.del, { method: 'DELETE' });
+    load();
+  } else if (t.dataset.share || t.dataset.unshare) {
+    const id = t.dataset.share || t.dataset.unshare;
+    await fetch('/api/files/' + id + '/share', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enable: !!t.dataset.share }),
+    });
+    load();
+  }
+});
+
+const drop = document.getElementById('drop');
+document.getElementById('file').addEventListener('change', e => { if (e.target.files[0]) upload(e.target.files[0]); });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]);
+});
+document.getElementById('logout').addEventListener('click', async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  location.href = '/login';
+});
+
+load();
+</script>
+</body>
+</html>
